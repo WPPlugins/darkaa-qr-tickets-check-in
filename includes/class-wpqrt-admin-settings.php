@@ -8,6 +8,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class WPQRT_Admin_Settings {
+	private const EVENT_SOURCE = 'wp-event-tickets';
+
 	public function __construct() {
 		add_filter( 'wpcf7_editor_panels', [ $this, 'add_panel' ], 5 );
 		add_action( 'wpcf7_save_contact_form', [ $this, 'save_form_settings' ] );
@@ -56,7 +58,8 @@ class WPQRT_Admin_Settings {
 
 		$form_fields = $integration->get_form_fields( $form_id );
 		$field_signature = md5( wp_json_encode( $form_fields ) );
-		if ( ! empty( $settings['field_signature'] ) && $settings['field_signature'] === $field_signature ) {
+		$metadata_needs_sync = empty( $settings['metadata_version'] ) || version_compare( $settings['metadata_version'], WPQRT_VERSION, '<' );
+		if ( ! empty( $settings['field_signature'] ) && $settings['field_signature'] === $field_signature && ! $metadata_needs_sync ) {
 			return;
 		}
 
@@ -85,16 +88,13 @@ class WPQRT_Admin_Settings {
 			return;
 		}
 
-		$patch = [
-			'title'          => $settings['title'],
-			'emailFieldName' => $settings['email_field'],
-			'titleFormat'    => $settings['title_format'],
-			'formFields'     => $form_fields,
-		];
+		$patch = self::build_event_update_payload( $form_key, $settings, $form_fields );
 
 		$client = new WPQRT_API_Client( get_option( 'wpqrt_cf7_api_key', '' ) );
 		$result = $client->update_event( $settings['event_key'], $patch );
-		if ( ! $result['success'] ) {
+		if ( $result['success'] ) {
+			$settings['metadata_version'] = WPQRT_VERSION;
+		} else {
 			$settings['last_error'] = $result['message'];
 		}
 
@@ -893,18 +893,16 @@ class WPQRT_Admin_Settings {
 			if ( $result['success'] ) {
 				$settings['event_key'] = $result['data']['eventKey'] ?? '';
 				$settings['urls'] = isset( $result['data']['urls'] ) && is_array( $result['data']['urls'] ) ? $result['data']['urls'] : [];
+				$settings['metadata_version'] = WPQRT_VERSION;
 			} else {
 				$settings['last_error'] = $result['message'];
 			}
 		} else {
-			$patch = [
-				'title'          => $settings['title'],
-				'emailFieldName' => $settings['email_field'],
-				'titleFormat'    => $settings['title_format'],
-				'formFields'     => $form_fields,
-			];
+			$patch = self::build_event_update_payload( $form_key, $settings, $form_fields );
 			$result = $client->update_event( $settings['event_key'], $patch );
-			if ( ! $result['success'] ) {
+			if ( $result['success'] ) {
+				$settings['metadata_version'] = WPQRT_VERSION;
+			} else {
 				$settings = array_merge( $existing, [
 					'enabled'    => true,
 					'last_error' => $result['message'],
@@ -922,16 +920,40 @@ class WPQRT_Admin_Settings {
 		return [
 			'title'         => $title,
 			'eventId'       => home_url( '/?wpqrt_form=' . $form_key ),
+			'source'        => self::EVENT_SOURCE,
 			'creatorInfo'   => [
 				'email'          => get_option( 'admin_email' ),
 				'emailSubject'   => 'Your ticket for ' . $title,
 				'emailBody'      => 'Thanks for registering. Your ticket is attached.',
 				'emailFieldName' => $settings['email_field'],
-				'loc'            => wp_parse_url( home_url(), PHP_URL_HOST ),
+				'ip'             => self::get_request_ip(),
+				'wpFormPlugin'   => self::get_form_plugin_slug( $form_key ),
 			],
 			'formFields'    => $form_fields,
 			'titleFormat'   => $settings['title_format'],
 		];
+	}
+
+	private static function build_event_update_payload( $form_key, $settings, $form_fields ) {
+		return [
+			'source'         => self::EVENT_SOURCE,
+			'wpFormPlugin'   => self::get_form_plugin_slug( $form_key ),
+			'ip'             => self::get_request_ip(),
+			'title'          => $settings['title'],
+			'emailFieldName' => $settings['email_field'],
+			'titleFormat'    => $settings['title_format'],
+			'formFields'     => $form_fields,
+		];
+	}
+
+	private static function get_form_plugin_slug( $form_key ) {
+		$parts = explode( ':', $form_key, 2 );
+		return sanitize_key( $parts[0] );
+	}
+
+	private static function get_request_ip() {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		return filter_var( $ip, FILTER_VALIDATE_IP ) ? $ip : '';
 	}
 
 	private function render_project_links( $urls ) {

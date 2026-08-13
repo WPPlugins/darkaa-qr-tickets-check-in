@@ -2,8 +2,8 @@
 Contributors: kedji
 Tags: qr code, tickets, check-in, contact form 7, event tickets
 Requires at least: 5.5
-Tested up to: 7.0
-Stable tag: 1.0.0
+Tested up to: 7.1
+Stable tag: 1.0.1
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -34,7 +34,7 @@ The plugin sends data to Trak in these cases:
 
 * When an administrator requests an API key: the entered email address, site name, and site URL are sent to Trak so Trak can email the key.
 * When an administrator saves the QR tracking setup: the Trak Events API key is used to authenticate requests.
-* When an administrator enables or updates QR tracking on a form: the site URL, WordPress administrator email, form title, field names, field types, email field name, and ticket title template are sent to Trak to create or update the ticket project.
+* When an administrator enables or updates QR tracking on a form: the site URL, WordPress administrator email, creator IP address, form plugin identifier, form title, field names, field types, email field name, and ticket title template are sent to Trak to create or update the ticket project. Trak uses the creator IP address to derive a country for project metadata.
 * When a visitor submits an enabled form: the submitted values for the configured form fields are sent to Trak to create the ticket.
 * When PDF attachment is enabled: the plugin downloads the generated ticket PDF from Trak and attaches it to the form plugin's email.
 
@@ -80,7 +80,7 @@ This plugin sends data to Trak, a hosted QR ticket and check-in service. Site ow
 
 Suggested privacy policy text:
 
-When you submit a form that issues a QR ticket, we send the information needed to create your ticket to Trak, our QR ticket and check-in service. This may include your name, email address, and other form fields shown on the form. Trak uses this information to create your ticket, generate the QR code, provide check-in tools, and produce ticket reports for the event organizer.
+When you submit a form that issues a QR ticket, we send the information needed to create your ticket to Trak, our QR ticket and check-in service. This may include your name, email address, and other form fields shown on the form. When an administrator configures ticketing, we also send the administrator's IP address so Trak can derive country metadata. Trak uses this information to create your ticket, generate the QR code, provide check-in tools, and produce ticket reports for the event organizer.
 
 == Screenshots ==
 
@@ -90,10 +90,17 @@ When you submit a form that issues a QR ticket, we send the information needed t
 
 == Upgrade Notice ==
 
+= 1.0.1 =
+Metadata now identifies the WordPress form integration and stores a stable Trak source identifier.
+
 = 1.0.0 =
 Initial release with support for CF7, WPForms, Fluent Forms, Forminator, Formidable Forms, and Ninja Forms.
 
 == Changelog ==
+
+= 1.0.1 =
+* Store stable event source and supported WordPress form plugin metadata.
+* Derive creator location from the creator IP.
 
 = 1.0.0 =
 * Initial release with support for CF7, WPForms, Fluent Forms, Forminator, Formidable Forms, and Ninja Forms.
