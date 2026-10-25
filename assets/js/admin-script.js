@@ -49,3 +49,137 @@ document.addEventListener('DOMContentLoaded', function() {
 		});
 	});
 });
+
+/**
+ * Minimal Bugsink error capture (no dependencies).
+ *
+ * Sends admin-page JS errors to our self-hosted Bugsink using the Sentry
+ * envelope protocol. Config comes from wp_localize_script
+ * (window.wpqrtErrorTracking). No user data is sent.
+ */
+(function() {
+	var config = window.wpqrtErrorTracking || {};
+	if (!config.dsn) {
+		return;
+	}
+
+	var dsnParts = /^https?:\/\/([^@]+)@([^/]+)\/(\d+)\/?$/.exec(config.dsn);
+	if (!dsnParts) {
+		return;
+	}
+	var envelopeUrl =
+		'https://' + dsnParts[2] + '/api/' + dsnParts[3] +
+		'/envelope/?sentry_key=' + dsnParts[1] + '&sentry_version=7';
+
+	var sent = 0;
+	var MAX_EVENTS_PER_PAGE = 5;
+
+	function shouldIgnore(message, file) {
+		message = (message === undefined || message === null) ? '' : String(message);
+		if (message === '' || message === 'Script error.') {
+			return true;
+		}
+		if (
+			message.indexOf('Load failed') !== -1 ||
+			message.indexOf('Failed to fetch') !== -1 ||
+			message.indexOf('ResizeObserver') !== -1 ||
+			message.indexOf('NetworkError') !== -1
+		) {
+			return true;
+		}
+		if (file && (file.indexOf('chrome-extension://') === 0 || file.indexOf('file://') === 0)) {
+			return true;
+		}
+		return false;
+	}
+
+	function parseStack(stack) {
+		if (!stack) {
+			return undefined;
+		}
+		var frames = [];
+		var lines = String(stack).split('\n');
+		for (var i = 0; i < lines.length; i++) {
+			var match = /at .*\(?((?:https?|blob):[^)\s]+)(?::(\d+))?(?::(\d+))?\)?/.exec(lines[i]);
+			if (match) {
+				frames.push({
+					filename: match[1],
+					lineno: match[2] ? parseInt(match[2], 10) : undefined,
+					colno: match[3] ? parseInt(match[3], 10) : undefined,
+					in_app: match[1].indexOf('darkaa-qr-tickets-check-in') !== -1
+				});
+			}
+		}
+		frames.reverse();
+		return frames.length ? { frames: frames } : undefined;
+	}
+
+	function capture(message, stack, file, kind) {
+		if (sent >= MAX_EVENTS_PER_PAGE || shouldIgnore(message, file)) {
+			return;
+		}
+		sent++;
+
+		var eventId = '';
+		for (var i = 0; i < 32; i++) {
+			eventId += '0123456789abcdef'[Math.floor(Math.random() * 16)];
+		}
+
+		var payload = {
+			event_id: eventId,
+			timestamp: Date.now() / 1000,
+			platform: 'javascript',
+			environment: config.environment || 'production',
+			release: config.release,
+			tags: { app: 'ct-wp-event-tickets', kind: kind },
+			request: { url: document.location.href },
+			exception: {
+				values: [{
+					type: 'Error',
+					value: String(message).substring(0, 1000),
+					stacktrace: parseStack(stack)
+				}]
+			}
+		};
+
+		var envelope =
+			JSON.stringify({ event_id: eventId, sent_at: new Date().toISOString() }) + '\n' +
+			JSON.stringify({ type: 'event' }) + '\n' +
+			JSON.stringify(payload);
+
+		try {
+			if (typeof fetch !== 'function') {
+				return;
+			}
+			fetch(envelopeUrl, {
+				method: 'POST',
+				body: envelope,
+				keepalive: true,
+				headers: { 'Content-Type': 'application/x-sentry-envelope' }
+			}).catch(function() { /* reporting must never feed back into our own handlers */ });
+		} catch (e) { /* reporting must never break admin pages */ }
+	}
+
+	window.addEventListener('error', function(event) {
+		var errorMessage = (event.error && event.error.message) || undefined;
+		// Check both: some browsers put the text on the event, some on the error object.
+		if (shouldIgnore(errorMessage, event.filename) || shouldIgnore(event.message, event.filename)) {
+			return;
+		}
+		capture(
+			errorMessage || event.message,
+			event.error && event.error.stack,
+			event.filename,
+			'window-error'
+		);
+	});
+
+	window.addEventListener('unhandledrejection', function(event) {
+		var reason = event.reason;
+		var message = reason && typeof reason === 'object' ? reason.message : reason;
+		if (!message && reason && typeof reason === 'object' && !Object.keys(reason).length) {
+			return;
+		}
+		capture(message || 'Unhandled promise rejection', reason && reason.stack, undefined, 'unhandled-rejection');
+	});
+})();

@@ -154,6 +154,17 @@ class WPQRT_Admin_Settings {
 				WPQRT_VERSION,
 				true
 			);
+			if ( apply_filters( 'wpqrt_bugsink_enabled', true ) ) {
+				wp_localize_script(
+					'wpqrt-admin-script',
+					'wpqrtErrorTracking',
+					[
+						'dsn'         => defined( 'WPQRT_BUGSINK_DSN' ) ? WPQRT_BUGSINK_DSN : '',
+						'environment' => 'production',
+						'release'     => WPQRT_VERSION,
+					]
+				);
+			}
 		}
 	}
 

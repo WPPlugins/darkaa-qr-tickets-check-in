@@ -21,3 +21,15 @@ $wpdb->query(
 		$wpqrt_option_prefix
 	)
 );
+
+// Submission-failure admin notices are transients, not options.
+$wpqrt_transient_prefix = $wpdb->esc_like( '_transient_wpqrt_admin_notice_' ) . '%';
+$wpqrt_timeout_prefix   = $wpdb->esc_like( '_transient_timeout_wpqrt_admin_notice_' ) . '%';
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.PreparedSQL.InterpolatedNotPrepared
+$wpdb->query(
+	$wpdb->prepare(
+		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+		$wpqrt_transient_prefix,
+		$wpqrt_timeout_prefix
+	)
+);

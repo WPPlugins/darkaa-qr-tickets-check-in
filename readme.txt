@@ -3,7 +3,7 @@ Contributors: kedji
 Tags: qr code, tickets, check-in, contact form 7, event tickets
 Requires at least: 5.5
 Tested up to: 7.1
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -40,8 +40,10 @@ The plugin sends data to Trak in these cases:
 
 Trak returns project links, check-in links, ticket report links, ticket design links, and ticket PDF links.
 
-Trak service terms: https://qr-code-ticket.com/terms/
-Trak privacy policy: https://qr-code-ticket.com/privacy/
+Trak service terms: https://darkaa.com/terms.html
+Trak privacy policy: https://darkaa.com/privacy.html
+
+This plugin also sends error reports to our self-hosted Bugsink at `https://bugsink.darkaa.com` so we can fix bugs. Only administrator-page JavaScript errors and server-side PHP errors are reported (error message, stack trace, plugin version, admin page URL). No visitor data and no form submission values are included. Reporting can be disabled with the `wpqrt_bugsink_enabled` filter.
 
 == Installation ==
 
@@ -90,6 +92,9 @@ When you submit a form that issues a QR ticket, we send the information needed t
 
 == Upgrade Notice ==
 
+= 1.0.2 =
+Admin error reports now go to our self-hosted Bugsink (opt out with the wpqrt_bugsink_enabled filter). No setup changes needed.
+
 = 1.0.1 =
 Metadata now identifies the WordPress form integration and stores a stable Trak source identifier.
 
@@ -97,6 +102,10 @@ Metadata now identifies the WordPress form integration and stores a stable Trak 
 Initial release with support for CF7, WPForms, Fluent Forms, Forminator, Formidable Forms, and Ninja Forms.
 
 == Changelog ==
+
+= 1.0.2 =
+* Send admin JavaScript errors and server-side PHP errors to self-hosted Bugsink for faster bug fixes (disable with the wpqrt_bugsink_enabled filter).
+* Point service terms and privacy links at the canonical Darkaa pages.
 
 = 1.0.1 =
 * Store stable event source and supported WordPress form plugin metadata.
