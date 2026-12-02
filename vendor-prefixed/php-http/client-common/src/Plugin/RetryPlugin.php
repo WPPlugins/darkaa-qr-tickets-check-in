@@ -2,7 +2,7 @@
 /**
  * @license MIT
  *
- * Modified by darkaa on 25-October-2026 using {@see https://github.com/BrianHenryIE/strauss}.
+ * Modified by darkaa on 02-December-2026 using {@see https://github.com/BrianHenryIE/strauss}.
  */
 
 declare(strict_types=1);
@@ -103,7 +103,7 @@ final class RetryPlugin implements Plugin
 
     public function handleRequest(RequestInterface $request, callable $next, callable $first): Promise
     {
-        $chainIdentifier = spl_object_hash((object) $first);
+        $chainIdentifier = spl_object_id((object) $first);
 
         return $next($request)->then(function (ResponseInterface $response) use ($request, $next, $first, $chainIdentifier) {
             if (!array_key_exists($chainIdentifier, $this->retryStorage)) {

@@ -2,7 +2,7 @@
 /**
  * @license MIT
  *
- * Modified by darkaa on 25-October-2026 using {@see https://github.com/BrianHenryIE/strauss}.
+ * Modified by darkaa on 02-December-2026 using {@see https://github.com/BrianHenryIE/strauss}.
  */
 
 declare(strict_types=1);
@@ -187,17 +187,17 @@ abstract class AbstractSerializer
 
     /**
      * @param object   $object
-     * @param string[] $hashes
+     * @param int[]    $hashes
      *
      * @return mixed[]|string|bool|float|int|null
      */
     protected function serializeObject($object, int $_depth = 0, array $hashes = [])
     {
-        if ($_depth >= $this->maxDepth || \in_array(spl_object_hash($object), $hashes, true)) {
+        if ($_depth >= $this->maxDepth || \in_array(spl_object_id($object), $hashes, true)) {
             return $this->serializeValue($object);
         }
 
-        $hashes[] = spl_object_hash($object);
+        $hashes[] = spl_object_id($object);
         $serializedObject = [];
 
         foreach ($object as $key => &$value) {

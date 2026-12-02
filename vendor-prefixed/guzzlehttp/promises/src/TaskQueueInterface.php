@@ -2,8 +2,10 @@
 /**
  * @license MIT
  *
- * Modified by darkaa on 25-October-2026 using {@see https://github.com/BrianHenryIE/strauss}.
+ * Modified by darkaa on 02-December-2026 using {@see https://github.com/BrianHenryIE/strauss}.
  */
+
+declare(strict_types=1);
 
 namespace Wpqrt_Vendor_\GuzzleHttp\Promise;
 
@@ -11,19 +13,17 @@ interface TaskQueueInterface
 {
     /**
      * Returns true if the queue is empty.
-     *
-     * @return bool
      */
-    public function isEmpty();
+    public function isEmpty(): bool;
 
     /**
      * Adds a task to the queue that will be executed the next time run is
      * called.
      */
-    public function add(callable $task);
+    public function add(callable $task): void;
 
     /**
      * Execute all of the pending task in the queue.
      */
-    public function run();
+    public function run(): void;
 }

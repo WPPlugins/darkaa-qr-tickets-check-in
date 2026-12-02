@@ -2,8 +2,8 @@
 Contributors: kedji
 Tags: qr code, tickets, check-in, contact form 7, event tickets
 Requires at least: 5.5
-Tested up to: 7.1
-Stable tag: 1.0.2
+Tested up to: 7.2
+Stable tag: 1.0.3
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -92,6 +92,9 @@ When you submit a form that issues a QR ticket, we send the information needed t
 
 == Upgrade Notice ==
 
+= 1.0.3 =
+Declares compatibility with WordPress 7.2 and PHP 8.6. No setup changes needed.
+
 = 1.0.2 =
 Admin error reports now go to our self-hosted Bugsink (opt out with the wpqrt_bugsink_enabled filter). No setup changes needed.
 
@@ -102,6 +105,10 @@ Metadata now identifies the WordPress form integration and stores a stable Trak 
 Initial release with support for CF7, WPForms, Fluent Forms, Forminator, Formidable Forms, and Ninja Forms.
 
 == Changelog ==
+
+= 1.0.3 =
+* Confirm compatibility with WordPress 7.2 and PHP 8.6.
+* Update the bundled error-reporting dependencies to avoid PHP 8.6 deprecations.
 
 = 1.0.2 =
 * Send admin JavaScript errors and server-side PHP errors to self-hosted Bugsink for faster bug fixes (disable with the wpqrt_bugsink_enabled filter).

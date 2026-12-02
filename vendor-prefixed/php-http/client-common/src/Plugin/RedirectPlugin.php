@@ -2,7 +2,7 @@
 /**
  * @license MIT
  *
- * Modified by darkaa on 25-October-2026 using {@see https://github.com/BrianHenryIE/strauss}.
+ * Modified by darkaa on 02-December-2026 using {@see https://github.com/BrianHenryIE/strauss}.
  */
 
 declare(strict_types=1);
@@ -183,7 +183,7 @@ final class RedirectPlugin implements Plugin
 
             $uri = $this->createUri($response, $request);
             $redirectRequest = $this->buildRedirectRequest($request, $uri, $statusCode);
-            $chainIdentifier = spl_object_hash((object) $first);
+            $chainIdentifier = spl_object_id((object) $first);
 
             if (!array_key_exists($chainIdentifier, $this->circularDetection)) {
                 $this->circularDetection[$chainIdentifier] = [];

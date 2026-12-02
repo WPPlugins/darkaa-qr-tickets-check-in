@@ -10,6 +10,7 @@ return array(
    'Wpqrt_Vendor_\GuzzleHttp\Promise\RejectedPromise' => $strauss_src . '/guzzlehttp/promises/src/RejectedPromise.php',
    'Wpqrt_Vendor_\GuzzleHttp\Promise\CancellationException' => $strauss_src . '/guzzlehttp/promises/src/CancellationException.php',
    'Wpqrt_Vendor_\GuzzleHttp\Promise\Utils' => $strauss_src . '/guzzlehttp/promises/src/Utils.php',
+   'Wpqrt_Vendor_\GuzzleHttp\Promise\State' => $strauss_src . '/guzzlehttp/promises/src/State.php',
    'Wpqrt_Vendor_\GuzzleHttp\Promise\Promise' => $strauss_src . '/guzzlehttp/promises/src/Promise.php',
    'Wpqrt_Vendor_\GuzzleHttp\Promise\Create' => $strauss_src . '/guzzlehttp/promises/src/Create.php',
    'Wpqrt_Vendor_\GuzzleHttp\Promise\PromisorInterface' => $strauss_src . '/guzzlehttp/promises/src/PromisorInterface.php',
