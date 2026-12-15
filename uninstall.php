@@ -13,14 +13,20 @@ delete_option( 'wpqrt_submit_errors' );
 delete_option( 'wpqrt_form_stats' );
 
 global $wpdb;
-$wpqrt_option_prefix = $wpdb->esc_like( 'wpqrt_last_error_email_' ) . '%';
-// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-$wpdb->query(
-	$wpdb->prepare(
-		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
-		$wpqrt_option_prefix
-	)
-);
+$wpqrt_option_prefixes = [
+	'wpqrt_last_error_email_',
+	'wpqrt_last_skipped_',
+];
+foreach ( $wpqrt_option_prefixes as $wpqrt_option_prefix_name ) {
+	$wpqrt_option_prefix = $wpdb->esc_like( $wpqrt_option_prefix_name ) . '%';
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$wpdb->query(
+		$wpdb->prepare(
+			"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+			$wpqrt_option_prefix
+		)
+	);
+}
 
 // Submission-failure admin notices are transients, not options.
 $wpqrt_transient_prefix = $wpdb->esc_like( '_transient_wpqrt_admin_notice_' ) . '%';

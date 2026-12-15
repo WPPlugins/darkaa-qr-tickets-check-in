@@ -3,7 +3,7 @@ Contributors: kedji
 Tags: qr code, tickets, check-in, contact form 7, event tickets
 Requires at least: 5.5
 Tested up to: 7.2
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -14,13 +14,14 @@ QR tickets and check-in for CF7, WPForms, Fluent Forms, and more. Each form beco
 
 Darkaa QR Tickets Check-In connects WordPress contact forms to Trak QR tickets and check-in. Supported form plugins include Contact Form 7, WPForms, Fluent Forms, Forminator, Formidable Forms, and Ninja Forms. Each enabled form gets its own Trak event with ticket design links, check-in links, attendee reports, and QR-coded PDF tickets.
 
-When someone submits an enabled contact form, the plugin sends the selected form fields to Trak and creates a QR ticket. The plugin can also attach the generated ticket PDF to the normal transactional or notification email of the form plugin.
+When someone submits an enabled contact form and any configured ticket condition matches, the plugin sends the selected form fields to Trak and creates a QR ticket. The plugin can also attach the generated ticket PDF to the normal transactional or notification email of the form plugin.
 
 Main features:
 
 * Create a Trak QR ticket project from any popular WordPress contact form.
 * Keep Trak ticket fields in sync when form fields change.
 * Create a QR ticket for each form submission.
+* Create tickets only when a form field has a specific value (for example a payment status).
 * Attach ticket PDFs to outgoing notification or transactional emails.
 * Open check-in, ticket report, ticket design, and billing links from the form settings page.
 
@@ -92,6 +93,9 @@ When you submit a form that issues a QR ticket, we send the information needed t
 
 == Upgrade Notice ==
 
+= 1.0.4 =
+Adds an optional ticket condition (for example only after payment) and fixes WPForms PDF attachments. No setup changes needed.
+
 = 1.0.3 =
 Declares compatibility with WordPress 7.2 and PHP 8.6. No setup changes needed.
 
@@ -105,6 +109,12 @@ Metadata now identifies the WordPress form integration and stores a stable Trak 
 Initial release with support for CF7, WPForms, Fluent Forms, Forminator, Formidable Forms, and Ninja Forms.
 
 == Changelog ==
+
+= 1.0.4 =
+* Add an optional "Only Create Ticket When" condition: a form can issue a ticket only when one of its fields has an exact value, for example a payment status.
+* Show the last registration that was skipped by the ticket condition, with the value received and the value expected.
+* Fix WPForms ticketing running after the notification email, which could prevent the ticket PDF from being attached.
+* Normalize field values before matching, so multi-value and long values can match.
 
 = 1.0.3 =
 * Confirm compatibility with WordPress 7.2 and PHP 8.6.

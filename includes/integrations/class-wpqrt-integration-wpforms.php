@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WPQRT_Integration_WPForms extends WPQRT_Integration_Base {
 
+	/** Entry keys already handled by the entry_saved hook, so the older fallback hook does not ticket twice. */
+	private $handled_entries = [];
+
 	public function slug() {
 		return 'wpforms';
 	}
@@ -85,8 +88,27 @@ class WPQRT_Integration_WPForms extends WPQRT_Integration_Base {
 	}
 
 	public function register_hooks( $handler ) {
+		// entry_saved fires after the entry (and payment, for addons hooked at
+		// priority 10) is stored but before the notification email, so both the
+		// ticket condition and the PDF attachment see final data. $payment_id
+		// only exists from WPForms 1.8.2, hence the default.
+		add_action( 'wpforms_process_entry_saved', function( $fields, $entry, $form_data, $entry_id, $payment_id = null ) use ( $handler ) {
+			// Stored spam entries also fire this hook, but must not get tickets.
+			if ( ! empty( $form_data['spam_reason'] ) ) {
+				return;
+			}
+			$form_id = isset( $form_data['id'] ) ? $form_data['id'] : 0;
+			$this->handled_entries[ $form_id . ':' . (int) $entry_id ] = true;
+			$fields_list = $this->extract_submission_fields( $fields );
+			$handler->process_submission( 'wpforms', $form_id, $fields_list );
+		}, 20, 5 );
+
+		// Fallback for WPForms versions before 1.7.7, which have no entry_saved hook.
 		add_action( 'wpforms_process_complete', function( $fields, $entry, $form_data, $entry_id ) use ( $handler ) {
 			$form_id = isset( $form_data['id'] ) ? $form_data['id'] : 0;
+			if ( isset( $this->handled_entries[ $form_id . ':' . (int) $entry_id ] ) ) {
+				return;
+			}
 			$fields_list = $this->extract_submission_fields( $fields );
 			$handler->process_submission( 'wpforms', $form_id, $fields_list );
 		}, 10, 4 );

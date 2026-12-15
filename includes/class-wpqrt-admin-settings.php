@@ -67,12 +67,21 @@ class WPQRT_Admin_Settings {
 
 		$field_names = array_column( $form_fields, 'name' );
 		$title_format_tags = [];
-		if ( preg_match_all( '/\{([^}]+)\}/', $settings['title_format'], $matches ) ) {
+		$title_format = isset( $settings['title_format'] ) ? (string) $settings['title_format'] : '';
+		if ( preg_match_all( '/\{([^}]+)\}/', $title_format, $matches ) ) {
 			$title_format_tags = $matches[1];
 		}
 
 		if ( ! empty( $settings['email_field'] ) && ! in_array( $settings['email_field'], $field_names, true ) ) {
 			$settings['last_error'] = __( 'Form fields changed. Re-open QR Tickets settings and update the Email Field Name to a current field.', 'darkaa-qr-tickets-check-in' );
+			WPQRT_Settings::save_form_settings( $form_key, $settings );
+			return;
+		}
+
+		if ( ! empty( $settings['create_when_field'] ) && ! in_array( $settings['create_when_field'], $field_names, true ) ) {
+			$settings['create_when_field'] = '';
+			$settings['create_when_value'] = '';
+			$settings['last_error'] = __( 'Form fields changed. The ticket condition was cleared because its field no longer exists. Re-open QR Tickets settings to set it again.', 'darkaa-qr-tickets-check-in' );
 			WPQRT_Settings::save_form_settings( $form_key, $settings );
 			return;
 		}
@@ -524,6 +533,8 @@ class WPQRT_Admin_Settings {
 		$title = ! empty( $settings['title'] ) ? $settings['title'] : $form_title;
 		$email_field = ! empty( $settings['email_field'] ) ? $settings['email_field'] : 'Email';
 		$title_format = ! empty( $settings['title_format'] ) ? $settings['title_format'] : '';
+		$create_when_field = ! empty( $settings['create_when_field'] ) ? $settings['create_when_field'] : '';
+		$create_when_value = ! empty( $settings['create_when_value'] ) ? $settings['create_when_value'] : '';
 		
 		if ( empty( $title_format ) ) {
 			$fields = $integration->get_form_fields( explode( ':', $form_key )[1] );
@@ -559,10 +570,26 @@ class WPQRT_Admin_Settings {
 		$field_names = array_column( $fields_list, 'name' );
 		$field_tags_json = wp_json_encode( array_map( function( $name ) { return '{' . $name . '}'; }, $field_names ) );
 
+		$field_values = [];
+		foreach ( $fields_list as $f ) {
+			if ( ! empty( $f['values'] ) && is_array( $f['values'] ) ) {
+				$field_values[ $f['name'] ] = array_values( $f['values'] );
+			}
+		}
+
 		wp_localize_script( 'wpqrt-admin-script', 'wpqrtFormFields', [
 			'names' => $field_names,
 			'tags'  => json_decode( $field_tags_json, true ),
+			'values' => $field_values,
 		] );
+
+		$last_skipped = $create_when_field !== '' ? get_option( 'wpqrt_last_skipped_' . $form_key, [] ) : [];
+		$last_skipped = is_array( $last_skipped ) ? $last_skipped : [];
+		$create_when_field_is_current = $create_when_field === '' || in_array( $create_when_field, $field_names, true );
+		$duplicate_field_names = array_keys( array_filter( array_count_values( $field_names ), function( $count ) {
+			return $count > 1;
+		} ) );
+
 		?>
 		<div class="wpcdt-cf7-panel-container">
 			<?php if ( 'wpcf7' === $context ) : ?>
@@ -610,6 +637,39 @@ class WPQRT_Admin_Settings {
 					<div class="wpqrt-alert-content">
 						<strong><?php esc_html_e( 'Last Ticket Submission Issue:', 'darkaa-qr-tickets-check-in' ); ?></strong>
 						<p><?php echo esc_html( $last_submit_error ); ?></p>
+					</div>
+				</div>
+			<?php endif; ?>
+
+			<?php if ( ! empty( $last_skipped ) ) : ?>
+				<div class="wpqrt-alert wpqrt-alert-info">
+					<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" style="width:20px;height:20px;vertical-align:middle;margin-right:8px;">
+						<path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+					</svg>
+					<div class="wpqrt-alert-content">
+						<strong><?php esc_html_e( 'Last registration did not get a ticket', 'darkaa-qr-tickets-check-in' ); ?></strong>
+						<p>
+							<?php
+							$skip_time = ! empty( $last_skipped['time'] ) ? date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $last_skipped['time'] ) : '';
+							if ( 'field_missing' === ( $last_skipped['reason'] ?? '' ) ) {
+								printf(
+									/* translators: 1: form field name, 2: date */
+									esc_html__( 'The field "%1$s" was not part of the submission, so the ticket condition could not be checked (%2$s).', 'darkaa-qr-tickets-check-in' ),
+									esc_html( $last_skipped['field'] ?? '' ),
+									esc_html( $skip_time )
+								);
+							} else {
+								printf(
+									/* translators: 1: form field name, 2: received value, 3: expected value, 4: date */
+									esc_html__( 'The field "%1$s" had "%2$s" instead of "%3$s" (%4$s).', 'darkaa-qr-tickets-check-in' ),
+									esc_html( $last_skipped['field'] ?? '' ),
+									esc_html( $last_skipped['received'] ?? '' ),
+									esc_html( $last_skipped['expected'] ?? '' ),
+									esc_html( $skip_time )
+								);
+							}
+							?>
+						</p>
 					</div>
 				</div>
 			<?php endif; ?>
@@ -668,6 +728,31 @@ class WPQRT_Admin_Settings {
 									<?php endforeach; ?>
 								</select>
 								<span class="description"><?php esc_html_e( 'Choose the field that contains the attendee email address.', 'darkaa-qr-tickets-check-in' ); ?></span>
+							</div>
+						</div>
+
+						<div class="wpqrt-fields-row">
+							<div class="wpqrt-field">
+								<label for="wpqrt-create-when-field"><?php esc_html_e( 'Only Create Ticket When', 'darkaa-qr-tickets-check-in' ); ?></label>
+								<select id="wpqrt-create-when-field" name="<?php echo esc_attr( $field_prefix ); ?>[create_when_field]">
+									<option value="" <?php selected( $create_when_field, '' ); ?>><?php esc_html_e( '— Every submission (no condition) —', 'darkaa-qr-tickets-check-in' ); ?></option>
+									<?php if ( ! $create_when_field_is_current ) : ?>
+										<option value="<?php echo esc_attr( $create_when_field ); ?>" selected><?php echo esc_html( sprintf( /* translators: %s: form field name that no longer exists */ __( '%s (no longer in this form)', 'darkaa-qr-tickets-check-in' ), $create_when_field ) ); ?></option>
+									<?php endif; ?>
+									<?php foreach ( $field_names as $name ) : ?>
+										<option value="<?php echo esc_attr( $name ); ?>" <?php selected( $create_when_field, $name ); ?>><?php echo esc_html( $name ); ?></option>
+									<?php endforeach; ?>
+								</select>
+								<?php if ( ! empty( $duplicate_field_names ) ) : ?>
+									<span class="description"><?php esc_html_e( 'Some field names appear more than once in this form. A condition on one of them only matches when every field with that name has the value.', 'darkaa-qr-tickets-check-in' ); ?></span>
+								<?php endif; ?>
+							</div>
+
+							<div class="wpqrt-field">
+								<label for="wpqrt-create-when-value"><?php esc_html_e( 'Equals This Value', 'darkaa-qr-tickets-check-in' ); ?></label>
+								<input type="text" id="wpqrt-create-when-value" name="<?php echo esc_attr( $field_prefix ); ?>[create_when_value]" value="<?php echo esc_attr( $create_when_value ); ?>" placeholder="<?php esc_attr_e( 'e.g. Completed', 'darkaa-qr-tickets-check-in' ); ?>" list="wpqrt-create-when-values">
+								<datalist id="wpqrt-create-when-values"></datalist>
+								<span class="description"><?php esc_html_e( 'If the value does not match, no ticket or PDF is created. The form still sends its usual email. Type the value exactly as the form stores it, including capital letters.', 'darkaa-qr-tickets-check-in' ); ?></span>
 							</div>
 						</div>
 					</div>
@@ -838,11 +923,17 @@ class WPQRT_Admin_Settings {
 			'email_field'    => isset( $input['email_field'] ) ? sanitize_text_field( $input['email_field'] ) : 'Email',
 			'title_format'   => isset( $input['title_format'] ) ? sanitize_text_field( $input['title_format'] ) : '',
 			'send_pdf'       => isset( $input['send_pdf'] ),
+			'create_when_field' => isset( $input['create_when_field'] ) ? sanitize_text_field( $input['create_when_field'] ) : '',
+			'create_when_value' => isset( $input['create_when_value'] ) ? sanitize_text_field( $input['create_when_value'] ) : '',
 			'event_key'      => ! empty( $existing['event_key'] ) ? $existing['event_key'] : '',
 			'urls'           => ! empty( $existing['urls'] ) && is_array( $existing['urls'] ) ? $existing['urls'] : [],
 			'last_error'     => '',
 			'field_signature'=> '',
 		];
+
+		if ( $settings['create_when_field'] === '' ) {
+			delete_option( 'wpqrt_last_skipped_' . $form_key );
+		}
 
 		if ( ! $enabled ) {
 			$save_ok = true;
@@ -881,6 +972,22 @@ class WPQRT_Admin_Settings {
 			$title_format_tags = $matches[1];
 		}
 		$missing_tags = array_diff( $title_format_tags, $field_names );
+
+		// Validate the ticket condition before any branch that persists settings,
+		// so a half or stale condition can never be saved.
+		if ( ( $settings['create_when_field'] === '' ) !== ( $settings['create_when_value'] === '' ) ) {
+			$settings['last_error'] = __( 'Choose both a field and a value for the ticket condition, or clear both.', 'darkaa-qr-tickets-check-in' );
+			WPQRT_Settings::save_form_settings( $form_key, $settings );
+			return $save_ok;
+		}
+		if ( ! empty( $settings['create_when_field'] ) && ! in_array( $settings['create_when_field'], $field_names, true ) ) {
+			$settings['create_when_field'] = '';
+			$settings['create_when_value'] = '';
+			$settings['last_error'] = __( 'The selected ticket condition field does not match any current form field, so the condition was cleared.', 'darkaa-qr-tickets-check-in' );
+			WPQRT_Settings::save_form_settings( $form_key, $settings );
+			return $save_ok;
+		}
+
 		if ( ! empty( $settings['email_field'] ) && ! in_array( $settings['email_field'], $field_names, true ) ) {
 			$settings['last_error'] = __( 'The selected Email Field Name does not match any current form field.', 'darkaa-qr-tickets-check-in' );
 			WPQRT_Settings::save_form_settings( $form_key, $settings );
@@ -915,8 +1022,10 @@ class WPQRT_Admin_Settings {
 				$settings['metadata_version'] = WPQRT_VERSION;
 			} else {
 				$settings = array_merge( $existing, [
-					'enabled'    => true,
-					'last_error' => $result['message'],
+					'enabled'           => true,
+					'create_when_field' => $settings['create_when_field'],
+					'create_when_value' => $settings['create_when_value'],
+					'last_error'        => $result['message'],
 				] );
 			}
 		}

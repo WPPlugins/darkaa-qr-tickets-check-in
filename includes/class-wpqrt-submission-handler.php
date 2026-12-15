@@ -33,6 +33,11 @@ class WPQRT_Submission_Handler {
 			return;
 		}
 
+		if ( ! $this->matches_create_condition( $settings, $fields_list ) ) {
+			$this->record_condition_skip( $form_key, $settings, $fields_list );
+			return;
+		}
+
 		$client   = new WPQRT_API_Client( get_option( 'wpqrt_cf7_api_key', '' ) );
 		$result   = $client->create_attendee( $settings['event_key'], $fields_list );
 
@@ -69,6 +74,89 @@ class WPQRT_Submission_Handler {
 		if ( ! empty( $settings['send_pdf'] ) && ! empty( $result['data']['pdfUrl'] ) ) {
 			$this->prepare_pdf_attachment( $form_key, $result['data']['pdfUrl'] );
 		}
+	}
+
+	private function matches_create_condition( $settings, $fields_list ) {
+		$field    = isset( $settings['create_when_field'] ) ? trim( (string) $settings['create_when_field'] ) : '';
+		$expected = isset( $settings['create_when_value'] ) ? trim( (string) $settings['create_when_value'] ) : '';
+
+		// No condition configured: every submission gets a ticket.
+		if ( $field === '' && $expected === '' ) {
+			return true;
+		}
+
+		// Half a condition is a configuration mistake: fail closed so unpaid or
+		// unconfirmed registrations never get a ticket by accident.
+		if ( $field === '' || $expected === '' ) {
+			return false;
+		}
+
+		$field    = mb_substr( $field, 0, 100 );
+		$expected = self::normalize_condition_value( $expected );
+
+		// A form can contain several fields with the same label. Require every
+		// one of them to match, so an ambiguous label can never ticket by luck.
+		$matched = false;
+		foreach ( $fields_list as $submitted ) {
+			if ( isset( $submitted['kind'], $submitted['val'] ) && mb_substr( trim( $submitted['kind'] ), 0, 100 ) === $field ) {
+				$matched = true;
+				if ( self::normalize_condition_value( $submitted['val'] ) !== $expected ) {
+					return false;
+				}
+			}
+		}
+
+		return $matched;
+	}
+
+	/**
+	 * Normalize a value the same way for the configured value and the submitted
+	 * value. Multi-value fields arrive joined by newlines or ", ", and both the
+	 * admin input and the submission carry surrounding whitespace, so collapse
+	 * whitespace before comparing. Values are capped like the submission payload;
+	 * the cap is applied before collapsing so both sides follow the same order.
+	 */
+	public static function normalize_condition_value( $value ) {
+		$value    = mb_substr( (string) $value, 0, 500 );
+		$collapsed = preg_replace( '/\s+/u', ' ', $value );
+		if ( null === $collapsed ) {
+			// Invalid UTF-8: fall back to byte-wise whitespace collapsing.
+			$collapsed = preg_replace( '/\s+/', ' ', $value );
+		}
+		return mb_substr( trim( (string) $collapsed ), 0, 500 );
+	}
+
+	private function record_condition_skip( $form_key, $settings, $fields_list ) {
+		$field    = isset( $settings['create_when_field'] ) ? trim( (string) $settings['create_when_field'] ) : '';
+		$expected = isset( $settings['create_when_value'] ) ? trim( (string) $settings['create_when_value'] ) : '';
+		$received = null;
+		$mismatch = null;
+
+		if ( $field !== '' ) {
+			$normalized_expected = self::normalize_condition_value( $expected );
+			foreach ( $fields_list as $submitted ) {
+				if ( isset( $submitted['kind'], $submitted['val'] ) && mb_substr( trim( $submitted['kind'] ), 0, 100 ) === mb_substr( $field, 0, 100 ) ) {
+					$value = self::normalize_condition_value( $submitted['val'] );
+					if ( null === $received ) {
+						$received = $value;
+					}
+					if ( null === $mismatch && $value !== $normalized_expected ) {
+						$mismatch = $value;
+					}
+				}
+			}
+		}
+
+		$option_name = 'wpqrt_last_skipped_' . $form_key;
+		// Non-autoloaded: diagnostics only, cleared when the condition is removed.
+		add_option( $option_name, [], '', false );
+		update_option( $option_name, [
+			'time'     => time(),
+			'field'    => mb_substr( $field, 0, 100 ),
+			'expected' => self::normalize_condition_value( $expected ),
+			'received' => null !== $mismatch ? $mismatch : $received,
+			'reason'   => null === $received ? 'field_missing' : 'value_mismatch',
+		] );
 	}
 
 	private function humanize_error( $message ) {

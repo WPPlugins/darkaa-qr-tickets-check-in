@@ -48,6 +48,30 @@ document.addEventListener('DOMContentLoaded', function() {
 			titleFormatInput.focus();
 		});
 	});
+
+	// Ticket condition: suggest the known values of the chosen field and keep
+	// the value input disabled until a field is chosen.
+	var conditionField = document.getElementById('wpqrt-create-when-field');
+	var conditionValue = document.getElementById('wpqrt-create-when-value');
+	var conditionList = document.getElementById('wpqrt-create-when-values');
+	function refreshConditionValues() {
+		if (!conditionField || !conditionValue || !conditionList) {
+			return;
+		}
+		var values = (window.wpqrtFormFields && window.wpqrtFormFields.values) || {};
+		var selected = values[conditionField.value] || [];
+		conditionValue.disabled = conditionField.value === '';
+		conditionList.innerHTML = '';
+		selected.forEach(function(value) {
+			var option = document.createElement('option');
+			option.value = value;
+			conditionList.appendChild(option);
+		});
+	}
+	if (conditionField) {
+		conditionField.addEventListener('change', refreshConditionValues);
+		refreshConditionValues();
+	}
 });
 
 /**
