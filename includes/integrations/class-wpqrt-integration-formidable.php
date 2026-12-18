@@ -52,8 +52,9 @@ class WPQRT_Integration_Formidable extends WPQRT_Integration_Base {
 				$editor = 'text';
 			}
 			$field = [
-				'name'   => $name,
-				'editor' => $editor,
+				'name'     => $name,
+				'editor'   => $editor,
+				'is_email' => ( 'email' === $type ),
 			];
 			if ( $editor === 'select' && ! empty( $f->options ) ) {
 				$vals = [];
@@ -76,13 +77,16 @@ class WPQRT_Integration_Formidable extends WPQRT_Integration_Base {
 	}
 
 	public function register_hooks( $handler ) {
+		// Priority 19 runs after priority 10-18 payment/meta hooks and just before
+		// Formidable's FrmFormActionsController (priority 20), so the ticket and PDF
+		// see final entry meta and exist before notification emails are built.
 		add_action( 'frm_after_create_entry', function( $entry_id, $form_id ) use ( $handler ) {
 			$fields_list = $this->extract_submission_fields( $entry_id, $form_id );
 			$handler->process_submission( 'formidable', $form_id, $fields_list );
-		}, 30, 2 );
+		}, 19, 2 );
 
 		add_filter( 'frm_notification_attachment', function( $attachments, $form, $args ) use ( $handler ) {
-			$form_id = $form->id;
+			$form_id = is_object( $form ) && isset( $form->id ) ? $form->id : ( is_array( $form ) && isset( $form['id'] ) ? $form['id'] : 0 );
 			return $handler->add_attachments( $attachments, 'formidable', $form_id );
 		}, 10, 3 );
 	}

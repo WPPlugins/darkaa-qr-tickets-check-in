@@ -3,7 +3,7 @@ Contributors: kedji
 Tags: qr code, tickets, check-in, contact form 7, event tickets
 Requires at least: 5.5
 Tested up to: 7.2
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -34,7 +34,7 @@ This plugin connects to Trak at `https://backend.trak.codes`.
 The plugin sends data to Trak in these cases:
 
 * When an administrator requests an API key: the entered email address, site name, and site URL are sent to Trak so Trak can email the key.
-* When an administrator saves the QR tracking setup: the Trak Events API key is used to authenticate requests.
+* When an administrator saves the QR tracking setup: the Trak Events API key is sent to Trak to verify it and authenticate requests.
 * When an administrator enables or updates QR tracking on a form: the site URL, WordPress administrator email, creator IP address, form plugin identifier, form title, field names, field types, email field name, and ticket title template are sent to Trak to create or update the ticket project. Trak uses the creator IP address to derive a country for project metadata.
 * When a visitor submits an enabled form: the submitted values for the configured form fields are sent to Trak to create the ticket.
 * When PDF attachment is enabled: the plugin downloads the generated ticket PDF from Trak and attaches it to the form plugin's email.
@@ -93,6 +93,9 @@ When you submit a form that issues a QR ticket, we send the information needed t
 
 == Upgrade Notice ==
 
+= 1.0.5 =
+Adds live API key verification, a Recent Ticket Activity log, one-click Send Test Ticket and Start Fresh tools, smart email-field detection, and fixes PDF attachment timing across Formidable, Ninja Forms, and Forminator. No setup changes needed.
+
 = 1.0.4 =
 Adds an optional ticket condition (for example only after payment) and fixes WPForms PDF attachments. No setup changes needed.
 
@@ -109,6 +112,14 @@ Metadata now identifies the WordPress form integration and stores a stable Trak 
 Initial release with support for CF7, WPForms, Fluent Forms, Forminator, Formidable Forms, and Ninja Forms.
 
 == Changelog ==
+
+= 1.0.5 =
+* Verify your Trak API key on save before overwriting a working key, and collapse the API setup card once connected.
+* Add Recent Ticket Activity on each form showing whether tickets were created, PDFs were downloaded, and form emails received the attachment.
+* Add Send Test Ticket to My Email, Disconnect & Start Fresh (creates a clean new Trak event), and Copy Support Details tools.
+* Auto-detect the attendee email field on new forms, enable ticket PDF attachment by default on new forms, add a live Ticket Caption preview, and simplify settings copy and translations.
+* Fix PDF attachment timing and delivery across Formidable Forms, Ninja Forms, and Forminator; skip aborted Contact Form 7 submissions; filter internal, password, and captcha fields in Fluent Forms.
+* Strictly scope Bugsink error reports to this plugin's own code and strip request bodies and sensitive paths/URLs.
 
 = 1.0.4 =
 * Add an optional "Only Create Ticket When" condition: a form can issue a ticket only when one of its fields has an exact value, for example a payment status.

@@ -66,8 +66,9 @@ class WPQRT_Integration_CF7 extends WPQRT_Integration_Base {
 				$editor = 'text';
 			}
 			$field = [
-				'name'   => $option_labels[ $name ] ?? $name,
-				'editor' => $editor,
+				'name'     => $option_labels[ $name ] ?? $name,
+				'editor'   => $editor,
+				'is_email' => ( 0 === strpos( $type, 'email' ) ),
 			];
 			if ( $editor === 'select' && ! empty( $tag->values ) && is_array( $tag->values ) ) {
 				$field['values'] = array_values( array_map( 'strval', $tag->values ) );
@@ -96,6 +97,9 @@ class WPQRT_Integration_CF7 extends WPQRT_Integration_Base {
 
 	public function register_hooks( $handler ) {
 		add_action( 'wpcf7_before_send_mail', function( $contact_form, &$abort, $submission ) use ( $handler ) {
+			if ( $abort || ! $submission ) {
+				return;
+			}
 			$form_id = $contact_form->id();
 			$posted_data = $submission->get_posted_data();
 			$fields_list = $this->extract_submission_fields( $contact_form, $posted_data );
@@ -103,8 +107,8 @@ class WPQRT_Integration_CF7 extends WPQRT_Integration_Base {
 		}, 10, 3 );
 
 		add_filter( 'wpcf7_mail_components', function( $components, $contact_form, $submission ) use ( $handler ) {
-			$form_id = $contact_form->id();
-			$attachments = isset( $components['attachments'] ) && is_array( $components['attachments'] ) ? $components['attachments'] : [];
+			$form_id     = $contact_form->id();
+			$attachments = isset( $components['attachments'] ) ? $components['attachments'] : [];
 			$components['attachments'] = $handler->add_attachments( $attachments, 'cf7', $form_id );
 			return $components;
 		}, 10, 3 );

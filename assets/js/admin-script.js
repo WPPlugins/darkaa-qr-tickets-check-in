@@ -1,6 +1,6 @@
 /**
- * Trak Event Tickets for CF7 - Admin Scripts
- * Interactivity and enhanced UX for administrative screens.
+ * Darkaa QR Tickets Check-In - Admin Scripts
+ * Interactivity, live caption preview, diagnostics copy, and scoped Bugsink capture.
  */
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -29,8 +29,71 @@ document.addEventListener('DOMContentLoaded', function() {
 		});
 	});
 
-	// Title format tag picker: insert tags at cursor position
+	// Dim form settings cards gently when ticketing is turned off (inputs remain submittable).
+	var enabledToggle = document.getElementById('wpqrt-enabled-toggle');
+	var dimTargets = document.querySelectorAll('.wpqrt-dim-when-disabled');
+	function refreshEnabledState() {
+		if (!enabledToggle) {
+			return;
+		}
+		var isOff = !enabledToggle.checked;
+		dimTargets.forEach(function(el) {
+			el.classList.toggle('wpqrt-settings-dimmed', isOff);
+		});
+	}
+	if (enabledToggle) {
+		enabledToggle.addEventListener('change', refreshEnabledState);
+		refreshEnabledState();
+	}
+
+	// Title format tag picker & live ticket caption preview
 	var titleFormatInput = document.getElementById('wpqrt-title-format');
+	var titlePreview = document.getElementById('wpqrt-title-preview-text');
+
+	function sampleValueForField(fieldName) {
+		var values = (window.wpqrtFormFields && window.wpqrtFormFields.values) || {};
+		if (Object.prototype.hasOwnProperty.call(values, fieldName) && Array.isArray(values[fieldName]) && values[fieldName].length > 0) {
+			return values[fieldName][0];
+		}
+		var lower = fieldName.toLowerCase();
+		if (lower.indexOf('email') !== -1 || lower.indexOf('mail') !== -1 || lower.indexOf('correo') !== -1) {
+			return 'alex@example.com';
+		}
+		if (lower.indexOf('first') !== -1 || lower.indexOf('prénom') !== -1 || lower.indexOf('prenom') !== -1) {
+			return 'Alex';
+		}
+		if (lower.indexOf('last') !== -1 || lower.indexOf('nom') !== -1) {
+			return 'Martin';
+		}
+		if (lower.indexOf('name') !== -1) {
+			return 'Alex Martin';
+		}
+		if (lower.indexOf('phone') !== -1 || lower.indexOf('tel') !== -1) {
+			return '+1 555-0100';
+		}
+		return 'Sample ' + fieldName;
+	}
+
+	function refreshTitlePreview() {
+		if (!titleFormatInput || !titlePreview) {
+			return;
+		}
+		var raw = titleFormatInput.value || '';
+		var knownNames = (window.wpqrtFormFields && window.wpqrtFormFields.names) || [];
+		var rendered = raw.replace(/\{([^}]+)\}/g, function(match, name) {
+			if (knownNames.indexOf(name) !== -1) {
+				return sampleValueForField(name);
+			}
+			return match;
+		});
+		titlePreview.textContent = rendered.trim() || '-';
+	}
+
+	if (titleFormatInput) {
+		titleFormatInput.addEventListener('input', refreshTitlePreview);
+		refreshTitlePreview();
+	}
+
 	document.querySelectorAll('.wpqrt-insert-tag').forEach(function(btn) {
 		btn.addEventListener('click', function(e) {
 			e.preventDefault();
@@ -46,6 +109,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			var cursor = start + tag.length;
 			titleFormatInput.setSelectionRange(cursor, cursor);
 			titleFormatInput.focus();
+			refreshTitlePreview();
 		});
 	});
 
@@ -59,7 +123,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			return;
 		}
 		var values = (window.wpqrtFormFields && window.wpqrtFormFields.values) || {};
-		var selected = values[conditionField.value] || [];
+		var selected = Object.prototype.hasOwnProperty.call(values, conditionField.value) ? values[conditionField.value] : [];
 		conditionValue.disabled = conditionField.value === '';
 		conditionList.innerHTML = '';
 		selected.forEach(function(value) {
@@ -72,14 +136,64 @@ document.addEventListener('DOMContentLoaded', function() {
 		conditionField.addEventListener('change', refreshConditionValues);
 		refreshConditionValues();
 	}
+
+	// Copy support diagnostics button (safe against rapid double-clicks)
+	document.querySelectorAll('.wpqrt-copy-diagnostics').forEach(function(btn) {
+		var resetTimer = null;
+		btn.addEventListener('click', function(e) {
+			e.preventDefault();
+			var targetId = btn.getAttribute('data-target');
+			var textarea = targetId ? document.getElementById(targetId) : null;
+			if (!textarea) {
+				return;
+			}
+			if (!btn.getAttribute('data-original-label')) {
+				btn.setAttribute('data-original-label', btn.textContent);
+			}
+			var originalLabel = btn.getAttribute('data-original-label');
+			var copiedLabel = btn.getAttribute('data-copied-label') || 'Copied!';
+			function showCopied() {
+				btn.textContent = copiedLabel;
+				if (resetTimer) {
+					clearTimeout(resetTimer);
+				}
+				resetTimer = setTimeout(function() {
+					btn.textContent = originalLabel;
+					resetTimer = null;
+				}, 2000);
+			}
+			function fallbackCopy() {
+				textarea.select();
+				try {
+					if (document.execCommand('copy')) {
+						showCopied();
+					}
+				} catch (err) { /* ignore */ }
+			}
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(textarea.value).then(showCopied).catch(fallbackCopy);
+			} else {
+				fallbackCopy();
+			}
+		});
+	});
+
+	// Confirm destructive/reset actions
+	document.querySelectorAll('[data-wpqrt-confirm]').forEach(function(el) {
+		el.addEventListener('click', function(e) {
+			var promptText = el.getAttribute('data-wpqrt-confirm');
+			if (promptText && !window.confirm(promptText)) {
+				e.preventDefault();
+			}
+		});
+	});
 });
 
 /**
  * Minimal Bugsink error capture (no dependencies).
  *
- * Sends admin-page JS errors to our self-hosted Bugsink using the Sentry
- * envelope protocol. Config comes from wp_localize_script
- * (window.wpqrtErrorTracking). No user data is sent.
+ * Sends ONLY errors originating from this plugin's own admin scripts to our
+ * self-hosted Bugsink using the Sentry envelope protocol. No user data is sent.
  */
 (function() {
 	var config = window.wpqrtErrorTracking || {};
@@ -97,10 +211,30 @@ document.addEventListener('DOMContentLoaded', function() {
 
 	var sent = 0;
 	var MAX_EVENTS_PER_PAGE = 5;
+	var pluginMarker = config.pluginUrl || 'darkaa-qr-tickets-check-in';
+	if (!config.pluginUrl && document.currentScript && document.currentScript.src) {
+		var idx = document.currentScript.src.indexOf('/assets/');
+		if (idx !== -1) {
+			pluginMarker = document.currentScript.src.substring(0, idx + 1);
+		}
+	}
 
-	function shouldIgnore(message, file) {
+	function isFromOurPlugin(file, stack) {
+		if (file && String(file).indexOf(pluginMarker) !== -1) {
+			return true;
+		}
+		if (stack && String(stack).indexOf(pluginMarker) !== -1) {
+			return true;
+		}
+		return false;
+	}
+
+	function shouldIgnore(message, file, stack) {
 		message = (message === undefined || message === null) ? '' : String(message);
 		if (message === '' || message === 'Script error.') {
+			return true;
+		}
+		if (!isFromOurPlugin(file, stack)) {
 			return true;
 		}
 		if (
@@ -130,7 +264,7 @@ document.addEventListener('DOMContentLoaded', function() {
 					filename: match[1],
 					lineno: match[2] ? parseInt(match[2], 10) : undefined,
 					colno: match[3] ? parseInt(match[3], 10) : undefined,
-					in_app: match[1].indexOf('darkaa-qr-tickets-check-in') !== -1
+					in_app: match[1].indexOf(pluginMarker) !== -1
 				});
 			}
 		}
@@ -139,7 +273,7 @@ document.addEventListener('DOMContentLoaded', function() {
 	}
 
 	function capture(message, stack, file, kind) {
-		if (sent >= MAX_EVENTS_PER_PAGE || shouldIgnore(message, file)) {
+		if (sent >= MAX_EVENTS_PER_PAGE || shouldIgnore(message, file, stack)) {
 			return;
 		}
 		sent++;
@@ -155,7 +289,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			platform: 'javascript',
 			environment: config.environment || 'production',
 			release: config.release,
-			tags: { app: 'ct-wp-event-tickets', kind: kind },
+			tags: { app: 'ct-wp-event-tickets', kind: kind, wpqrt_origin: 'plugin' },
 			request: { url: document.location.href },
 			exception: {
 				values: [{
@@ -186,13 +320,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
 	window.addEventListener('error', function(event) {
 		var errorMessage = (event.error && event.error.message) || undefined;
-		// Check both: some browsers put the text on the event, some on the error object.
-		if (shouldIgnore(errorMessage, event.filename) || shouldIgnore(event.message, event.filename)) {
+		var stack = event.error && event.error.stack;
+		if (shouldIgnore(errorMessage || event.message, event.filename, stack)) {
 			return;
 		}
 		capture(
 			errorMessage || event.message,
-			event.error && event.error.stack,
+			stack,
 			event.filename,
 			'window-error'
 		);
@@ -201,9 +335,10 @@ document.addEventListener('DOMContentLoaded', function() {
 	window.addEventListener('unhandledrejection', function(event) {
 		var reason = event.reason;
 		var message = reason && typeof reason === 'object' ? reason.message : reason;
+		var stack = reason && typeof reason === 'object' ? reason.stack : undefined;
 		if (!message && reason && typeof reason === 'object' && !Object.keys(reason).length) {
 			return;
 		}
-		capture(message || 'Unhandled promise rejection', reason && reason.stack, undefined, 'unhandled-rejection');
+		capture(message || 'Unhandled promise rejection', stack, undefined, 'unhandled-rejection');
 	});
 })();

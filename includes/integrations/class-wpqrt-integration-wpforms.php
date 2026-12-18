@@ -68,8 +68,9 @@ class WPQRT_Integration_WPForms extends WPQRT_Integration_Base {
 				$editor = 'text';
 			}
 			$field = [
-				'name'   => $name,
-				'editor' => $editor,
+				'name'     => $name,
+				'editor'   => $editor,
+				'is_email' => ( 'email' === $type ),
 			];
 			if ( $editor === 'select' && ! empty( $f['choices'] ) && is_array( $f['choices'] ) ) {
 				$vals = [];
@@ -114,8 +115,11 @@ class WPQRT_Integration_WPForms extends WPQRT_Integration_Base {
 		}, 10, 4 );
 
 		add_filter( 'wpforms_emails_mailer_get_attachments', function( $attachments, $mailer ) use ( $handler ) {
+			if ( ! is_object( $mailer ) || ! method_exists( $mailer, 'get' ) ) {
+				return $attachments;
+			}
 			$form_data = $mailer->get( 'form_data' );
-			$form_id = isset( $form_data['id'] ) ? $form_data['id'] : 0;
+			$form_id   = is_array( $form_data ) && isset( $form_data['id'] ) ? $form_data['id'] : 0;
 			return $handler->add_attachments( $attachments, 'wpforms', $form_id );
 		}, 10, 2 );
 	}

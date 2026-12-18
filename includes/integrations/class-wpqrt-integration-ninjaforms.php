@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WPQRT_Integration_NinjaForms extends WPQRT_Integration_Base {
 
+	/** Form IDs already processed in this request, so email actions and after_submission never ticket twice. */
+	private $handled_forms = [];
+
 	public function slug() {
 		return 'ninjaforms';
 	}
@@ -58,8 +61,9 @@ class WPQRT_Integration_NinjaForms extends WPQRT_Integration_Base {
 				$editor = 'text';
 			}
 			$field = [
-				'name'   => $name,
-				'editor' => $editor,
+				'name'     => $name,
+				'editor'   => $editor,
+				'is_email' => ( 'email' === $type ),
 			];
 			if ( $editor === 'select' ) {
 				$options = $f->get_setting( 'options' );
@@ -81,16 +85,34 @@ class WPQRT_Integration_NinjaForms extends WPQRT_Integration_Base {
 	}
 
 	public function register_hooks( $handler ) {
-		add_action( 'ninja_forms_after_submission', function( $form_data ) use ( $handler ) {
-			$form_id = isset( $form_data['form_id'] ) ? $form_data['form_id'] : 0;
-			$fields_list = $this->extract_submission_fields( $form_data );
-			$handler->process_submission( 'ninjaforms', $form_id, $fields_list );
-		}, 20, 1 );
-
+		// Email actions fire BEFORE ninja_forms_after_submission, so create the
+		// ticket on the first email attachment filter pass and dedupe by form ID
+		// for this request (hook field shapes can differ across Ninja Forms hooks).
 		add_filter( 'ninja_forms_action_email_attachments', function( $attachments, $data, $settings ) use ( $handler ) {
-			$form_id = isset( $data['form_id'] ) ? $data['form_id'] : 0;
+			$form_id = isset( $data['form_id'] ) ? (int) $data['form_id'] : ( isset( $data['settings']['form_id'] ) ? (int) $data['settings']['form_id'] : 0 );
+			if ( $form_id && ! empty( $data['fields'] ) ) {
+				$this->process_once( $handler, $form_id, $data );
+			}
 			return $handler->add_attachments( $attachments, 'ninjaforms', $form_id );
 		}, 10, 3 );
+
+		// Fallback for Ninja Forms with no Email action (or where Email action did not fire).
+		add_action( 'ninja_forms_after_submission', function( $form_data ) use ( $handler ) {
+			$form_id = isset( $form_data['form_id'] ) ? (int) $form_data['form_id'] : 0;
+			if ( ! $form_id ) {
+				return;
+			}
+			$this->process_once( $handler, $form_id, $form_data );
+		}, 20, 1 );
+	}
+
+	private function process_once( $handler, $form_id, $data ) {
+		if ( isset( $this->handled_forms[ $form_id ] ) ) {
+			return;
+		}
+		$this->handled_forms[ $form_id ] = true;
+		$fields_list = $this->extract_submission_fields( $data );
+		$handler->process_submission( 'ninjaforms', $form_id, $fields_list );
 	}
 
 	public function extract_submission_fields( ...$args ) {
@@ -99,7 +121,8 @@ class WPQRT_Integration_NinjaForms extends WPQRT_Integration_Base {
 		foreach ( (array) ( isset( $form_data['fields'] ) ? $form_data['fields'] : [] ) as $field ) {
 			$label = isset( $field['label'] ) ? $field['label'] : ( isset( $field['key'] ) ? $field['key'] : '' );
 			$value = isset( $field['value'] ) ? $field['value'] : '';
-			if ( in_array( $field['type'], [ 'submit', 'file_upload', 'hr', 'html' ], true ) ) {
+			$type  = isset( $field['type'] ) ? $field['type'] : '';
+			if ( in_array( $type, [ 'submit', 'file_upload', 'hr', 'html' ], true ) ) {
 				continue;
 			}
 			$list[] = [

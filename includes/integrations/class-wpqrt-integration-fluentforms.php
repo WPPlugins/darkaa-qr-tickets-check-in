@@ -84,7 +84,7 @@ class WPQRT_Integration_FluentForms extends WPQRT_Integration_Base {
 			}
 			
 			$type = isset( $f['element'] ) ? (string) $f['element'] : '';
-			if ( in_array( $type, [ 'submit', 'file_upload', 'custom_html', 'section_break' ], true ) ) {
+			if ( in_array( $type, [ 'submit', 'file_upload', 'custom_html', 'section_break', 'input_password', 'recaptcha', 'hcaptcha', 'turnstile' ], true ) ) {
 				continue;
 			}
 			
@@ -96,8 +96,9 @@ class WPQRT_Integration_FluentForms extends WPQRT_Integration_Base {
 			}
 			
 			$field = [
-				'name'   => $name,
-				'editor' => $editor,
+				'name'     => $name,
+				'editor'   => $editor,
+				'is_email' => ( 'input_email' === $type ),
 			];
 			
 			if ( $editor === 'select' && ! empty( $f['settings']['options'] ) && is_array( $f['settings']['options'] ) ) {
@@ -146,7 +147,7 @@ class WPQRT_Integration_FluentForms extends WPQRT_Integration_Base {
 		}, 10, 3 );
 
 		add_filter( 'fluentform/filter_email_attachments', function( $emailAttachments, $notification, $form, $submittedData ) use ( $handler ) {
-			$form_id = is_object( $form ) ? $form->id : $form['id'];
+			$form_id = is_object( $form ) ? ( $form->id ?? 0 ) : ( is_array( $form ) ? ( $form['id'] ?? 0 ) : 0 );
 			return $handler->add_attachments( $emailAttachments, 'fluentforms', $form_id );
 		}, 10, 4 );
 	}
@@ -167,32 +168,60 @@ class WPQRT_Integration_FluentForms extends WPQRT_Integration_Base {
 		if ( ! is_array( $raw ) ) {
 			$raw = [];
 		}
-		$labels = [];
-		$this->collect_field_labels( isset( $raw['fields'] ) ? $raw['fields'] : $raw, $labels );
+		$labels       = [];
+		$ignored_keys = [];
+		$this->collect_field_meta( isset( $raw['fields'] ) ? $raw['fields'] : $raw, $labels, $ignored_keys );
 
 		$list = [];
 		foreach ( (array) $form_data as $key => $value ) {
+			$key_str = (string) $key;
+			if ( '' === $key_str || 0 === strpos( $key_str, '_' ) || isset( $ignored_keys[ $key_str ] ) ) {
+				continue;
+			}
 			if ( is_array( $value ) && isset( $value['email'] ) ) {
 				$value = $value['email'];
 			}
-			if ( is_array( $value ) ) {
-				$value = array_values( $value );
-			}
-			$label = isset( $labels[ $key ] ) ? $labels[ $key ] : $key;
-			$list[] = [
+			$flat_val = $this->flatten_submission_value( $value );
+			$label    = isset( $labels[ $key_str ] ) ? $labels[ $key_str ] : $key_str;
+			$list[]   = [
 				'kind' => mb_substr( $label, 0, 100 ),
-				'val'  => mb_substr( is_array( $value ) ? implode( ', ', $value ) : (string) $value, 0, 500 ),
+				'val'  => mb_substr( $flat_val, 0, 500 ),
 			];
 		}
 		return $list;
 	}
 
-	protected function collect_field_labels( $fields, array &$labels ) {
+	private function flatten_submission_value( $value ) {
+		if ( is_scalar( $value ) ) {
+			return (string) $value;
+		}
+		if ( is_object( $value ) ) {
+			return method_exists( $value, '__toString' ) ? (string) $value : '';
+		}
+		if ( ! is_array( $value ) ) {
+			return '';
+		}
+		$parts = [];
+		foreach ( $value as $item ) {
+			$piece = trim( $this->flatten_submission_value( $item ) );
+			if ( '' !== $piece ) {
+				$parts[] = $piece;
+			}
+		}
+		return implode( ', ', $parts );
+	}
+
+	protected function collect_field_meta( $fields, array &$labels, array &$ignored_keys ) {
+		$skip_types = [ 'submit', 'file_upload', 'custom_html', 'section_break', 'input_password', 'recaptcha', 'hcaptcha', 'turnstile' ];
 		foreach ( (array) $fields as $field ) {
 			if ( ! is_array( $field ) ) {
 				continue;
 			}
-			$name  = isset( $field['attributes']['name'] ) ? $field['attributes']['name'] : '';
+			$name  = isset( $field['attributes']['name'] ) ? (string) $field['attributes']['name'] : '';
+			$type  = isset( $field['element'] ) ? (string) $field['element'] : '';
+			if ( '' !== $name && in_array( $type, $skip_types, true ) ) {
+				$ignored_keys[ $name ] = true;
+			}
 			$label = '';
 			if ( ! empty( $field['settings']['admin_field_label'] ) ) {
 				$label = $field['settings']['admin_field_label'];
@@ -205,12 +234,12 @@ class WPQRT_Integration_FluentForms extends WPQRT_Integration_Base {
 				$labels[ $name ] = $label;
 			}
 			if ( ! empty( $field['fields'] ) ) {
-				$this->collect_field_labels( $field['fields'], $labels );
+				$this->collect_field_meta( $field['fields'], $labels, $ignored_keys );
 			}
 			if ( ! empty( $field['columns'] ) ) {
 				foreach ( (array) $field['columns'] as $column ) {
 					if ( isset( $column['fields'] ) ) {
-						$this->collect_field_labels( $column['fields'], $labels );
+						$this->collect_field_meta( $column['fields'], $labels, $ignored_keys );
 					}
 				}
 			}

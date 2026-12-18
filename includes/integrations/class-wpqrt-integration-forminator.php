@@ -9,6 +9,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class WPQRT_Integration_Forminator extends WPQRT_Integration_Base {
 
+	/** Active wp_mail filter callback while Forminator is inside its send-mail window. */
+	private $pending_mail_filter = null;
+
 	public function slug() {
 		return 'forminator';
 	}
@@ -71,8 +74,9 @@ class WPQRT_Integration_Forminator extends WPQRT_Integration_Base {
 				$editor = 'text';
 			}
 			$field = [
-				'name'   => $name,
-				'editor' => $editor,
+				'name'     => $name,
+				'editor'   => $editor,
+				'is_email' => ( 'email' === $type ),
 			];
 			if ( $editor === 'select' && is_object( $f ) && ! empty( $f->raw['options'] ) && is_array( $f->raw['options'] ) ) {
 				$vals = [];
@@ -110,15 +114,32 @@ class WPQRT_Integration_Forminator extends WPQRT_Integration_Base {
 		}, 30, 3 );
 
 		add_action( 'forminator_custom_form_mail_before_send_mail', function( $front_mail, $custom_form, $data, $entry ) use ( $handler ) {
-			$form_id = (int) $custom_form->id;
-			add_filter( 'wp_mail', function( $args ) use ( $handler, $form_id ) {
-				if ( ! isset( $args['attachments'] ) || ! is_array( $args['attachments'] ) ) {
-					$args['attachments'] = [];
-				}
-				$args['attachments'] = $handler->add_attachments( $args['attachments'], 'forminator', $form_id );
+			$this->clear_pending_mail_filter();
+			$form_id = is_object( $custom_form ) && isset( $custom_form->id ) ? (int) $custom_form->id : 0;
+			if ( ! $form_id ) {
+				return;
+			}
+			// Keep active for the full before_send_mail..after_send_mail window so
+			// multi-notification forms (admin + attendee) attach to every email, then
+			// clear in after_send_mail (and shutdown fallback) so later wp_mail() calls
+			// in the same request never inherit the ticket PDF.
+			$this->pending_mail_filter = function( $args ) use ( $handler, $form_id ) {
+				$attachments         = isset( $args['attachments'] ) ? $args['attachments'] : [];
+				$args['attachments'] = $handler->add_attachments( $attachments, 'forminator', $form_id );
 				return $args;
-			} );
+			};
+			add_filter( 'wp_mail', $this->pending_mail_filter, 10 );
 		}, 10, 4 );
+
+		add_action( 'forminator_custom_form_mail_after_send_mail', [ $this, 'clear_pending_mail_filter' ], 10 );
+		add_action( 'shutdown', [ $this, 'clear_pending_mail_filter' ], 1 );
+	}
+
+	public function clear_pending_mail_filter() {
+		if ( null !== $this->pending_mail_filter ) {
+			remove_filter( 'wp_mail', $this->pending_mail_filter, 10 );
+			$this->pending_mail_filter = null;
+		}
 	}
 
 	public function extract_submission_fields( ...$args ) {
